@@ -1,0 +1,534 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>自由落体实验模拟器（物理量清晰版）</title>
+    <!-- 外部资源 -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://cdn.jsdelivr.net/npm/font-awesome@4.7.0/css/font-awesome.min.css" rel="stylesheet">
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/matter-js/0.19.0/matter.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.8/dist/chart.umd.min.js"></script>
+    
+    <style>
+        .container { max-width: 1200px; }
+        .param-group { margin-bottom: 1.5rem; padding-bottom: 1.5rem; border-bottom: 1px solid #eee; }
+        .param-group:last-child { border-bottom: none; }
+        .canvas-container { height: 500px; position: relative; }
+        .status-bar { background: rgba(0,0,0,0.7); color: white; padding: 0.5rem 1rem; border-radius: 4px; }
+        .data-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; }
+        @media (max-width: 768px) { .data-grid { grid-template-columns: 1fr; } }
+    </style>
+</head>
+<body class="bg-gray-50">
+    <header class="bg-blue-600 text-white p-4">
+        <div class="container mx-auto">
+            <h1 class="text-2xl font-bold">自由落体实验模拟器</h1>
+            <p>物理量关系：当前高度 h = 初始高度 H - 位移 s</p>
+        </div>
+    </header>
+
+    <main class="container mx-auto p-6">
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-8">
+            <!-- 左侧：参数设置 -->
+            <div class="lg:col-span-1">
+                <div class="bg-white p-5 rounded-lg shadow-md">
+                    <h2 class="text-xl font-bold mb-6 text-gray-800">参数设置</h2>
+                    
+                    <!-- 初始条件组 -->
+                    <div class="param-group">
+                        <h3 class="font-semibold text-gray-700 mb-3 flex items-center">
+                            <i class="fa fa-cog mr-2"></i>初始条件
+                        </h3>
+                        
+                        <!-- 初始高度 H -->
+                        <div class="mb-4">
+                            <label class="block text-sm font-medium text-gray-700 mb-1">
+                                初始高度 H (m)
+                                <span class="text-gray-500">（物体开始下落时的高度）</span>
+                            </label>
+                            <div class="flex items-center gap-2">
+                                <input type="range" id="initial-height" min="5" max="30" step="0.5" value="10"
+                                    class="w-full h-2 bg-gray-200 rounded-lg">
+                                <span id="initial-height-value" class="w-12 text-right">10.0</span>
+                            </div>
+                        </div>
+                        
+                        <!-- 初始速度 v₀ -->
+                        <div>
+                            <label class="block text-sm font-medium text-gray-700 mb-1">
+                                初始速度 v₀ (m/s)
+                                <span class="text-gray-500">（开始下落时的速度，向下为正）</span>
+                            </label>
+                            <div class="flex items-center gap-2">
+                                <input type="range" id="initial-velocity" min="0" max="10" step="0.5" value="0"
+                                    class="w-full h-2 bg-gray-200 rounded-lg">
+                                <span id="initial-velocity-value" class="w-12 text-right">0.0</span>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <!-- 物理参数组 -->
+                    <div class="param-group">
+                        <h3 class="font-semibold text-gray-700 mb-3 flex items-center">
+                            <i class="fa fa-flask mr-2"></i>物理参数
+                        </h3>
+                        
+                        <!-- 重力加速度 g -->
+                        <div class="mb-4">
+                            <label class="block text-sm font-medium text-gray-700 mb-1">
+                                重力加速度 g (m/s²)
+                            </label>
+                            <div class="flex items-center gap-2">
+                                <input type="range" id="gravity" min="8" max="10" step="0.1" value="9.8"
+                                    class="w-full h-2 bg-gray-200 rounded-lg">
+                                <span id="gravity-value" class="w-12 text-right">9.8</span>
+                            </div>
+                        </div>
+                        
+                        <!-- 空气阻力 -->
+                        <div>
+                            <label class="block text-sm font-medium text-gray-700 mb-1">
+                                空气阻力系数
+                            </label>
+                            <div class="flex items-center gap-2">
+                                <input type="range" id="air-resistance" min="0" max="0.2" step="0.01" value="0"
+                                    class="w-full h-2 bg-gray-200 rounded-lg">
+                                <span id="air-resistance-value" class="w-12 text-right">0.00</span>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <!-- 控制按钮 -->
+                    <div class="flex gap-3">
+                        <button id="start-btn" class="flex-1 bg-green-600 text-white py-2 px-4 rounded hover:bg-green-700 transition">
+                            <i class="fa fa-play mr-1"></i> 开始
+                        </button>
+                        <button id="pause-btn" class="flex-1 bg-yellow-500 text-white py-2 px-4 rounded hover:bg-yellow-600 transition" disabled>
+                            <i class="fa fa-pause mr-1"></i> 暂停
+                        </button>
+                        <button id="reset-btn" class="flex-1 bg-gray-500 text-white py-2 px-4 rounded hover:bg-gray-600 transition">
+                            <i class="fa fa-refresh mr-1"></i> 重置
+                        </button>
+                    </div>
+                </div>
+            </div>
+            
+            <!-- 右侧：实验区与数据区 -->
+            <div class="lg:col-span-2">
+                <!-- 实验演示区 -->
+                <div class="bg-white p-5 rounded-lg shadow-md mb-6">
+                    <h2 class="text-xl font-bold mb-4 text-gray-800">实验演示</h2>
+                    <div class="canvas-container">
+                        <canvas id="simulation-canvas" width="800" height="500"></canvas>
+                        <div class="status-bar absolute top-4 left-4 text-sm">
+                            时间: <span id="time-display">0.00s</span> | 
+                            位移: <span id="displacement-display">0.00m</span> | 
+                            当前高度: <span id="height-display">10.00m</span>
+                        </div>
+                    </div>
+                </div>
+                
+                <!-- 数据展示区 -->
+                <div class="bg-white p-5 rounded-lg shadow-md">
+                    <h2 class="text-xl font-bold mb-4 text-gray-800">实验数据</h2>
+                    <div class="data-grid">
+                        <!-- 数据图表 -->
+                        <div>
+                            <canvas id="data-chart" height="300"></canvas>
+                        </div>
+                        
+                        <!-- 数据表格 -->
+                        <div class="overflow-y-auto max-h-64 border border-gray-200 rounded">
+                            <table class="min-w-full">
+                                <thead class="bg-gray-50 sticky top-0">
+                                    <tr>
+                                        <th class="px-3 py-2 text-left text-xs font-medium text-gray-500 uppercase border-b">时间(s)</th>
+                                        <th class="px-3 py-2 text-left text-xs font-medium text-gray-500 uppercase border-b">位移s(m)</th>
+                                        <th class="px-3 py-2 text-left text-xs font-medium text-gray-500 uppercase border-b">当前高度h(m)</th>
+                                        <th class="px-3 py-2 text-left text-xs font-medium text-gray-500 uppercase border-b">速度v(m/s)</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="data-table" class="divide-y divide-gray-200">
+                                    <!-- 数据将动态填充 -->
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                    
+                    <div class="mt-4 flex justify-end">
+                        <button id="export-btn" class="bg-blue-600 text-white py-2 px-4 rounded hover:bg-blue-700 transition">
+                            <i class="fa fa-download mr-1"></i> 导出数据
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <footer class="bg-gray-800 text-white p-6 mt-10">
+        <div class="container mx-auto">
+            <div class="flex flex-col md:flex-row justify-between items-center">
+                <div>
+                    <h3 class="font-bold mb-2">物理量关系</h3>
+                    <p>1. 当前高度 h = 初始高度 H - 位移 s</p>
+                    <p>2. 位移公式 s = v₀t + ½gt²（初速度为v₀时）</p>
+                    <p>3. 速度公式 v = v₀ + gt</p>
+                </div>
+                <div class="mt-4 md:mt-0">
+                    <p>© 2023 自由落体实验模拟器 | 物理量定义清晰无歧义</p>
+                </div>
+            </div>
+        </div>
+    </footer>
+
+    <script>
+        // 物理引擎模块
+        const { Engine, Render, Runner, Bodies, Composite, Body } = Matter;
+        
+        // 全局变量
+        let engine, render, runner;
+        let world, ball, ground;
+        let isRunning = false;
+        let simulationTime = 0; // 模拟时间（秒）
+        let simulationInterval;
+        let experimentData = [];
+        let dataChart;
+        
+        // DOM元素
+        const elements = {
+            // 输入控件
+            initialHeight: document.getElementById('initial-height'),
+            initialHeightValue: document.getElementById('initial-height-value'),
+            initialVelocity: document.getElementById('initial-velocity'),
+            initialVelocityValue: document.getElementById('initial-velocity-value'),
+            gravity: document.getElementById('gravity'),
+            gravityValue: document.getElementById('gravity-value'),
+            airResistance: document.getElementById('air-resistance'),
+            airResistanceValue: document.getElementById('air-resistance-value'),
+            
+            // 按钮
+            startBtn: document.getElementById('start-btn'),
+            pauseBtn: document.getElementById('pause-btn'),
+            resetBtn: document.getElementById('reset-btn'),
+            exportBtn: document.getElementById('export-btn'),
+            
+            // 显示控件
+            canvas: document.getElementById('simulation-canvas'),
+            timeDisplay: document.getElementById('time-display'),
+            displacementDisplay: document.getElementById('displacement-display'),
+            heightDisplay: document.getElementById('height-display'),
+            dataTable: document.getElementById('data-table')
+        };
+        
+        // 初始化
+        document.addEventListener('DOMContentLoaded', () => {
+            initPhysicsEngine();
+            initEventListeners();
+            initDataChart();
+            updateBallPosition(); // 初始化小球位置
+        });
+        
+        // 初始化物理引擎
+        function initPhysicsEngine() {
+            // 创建引擎
+            engine = Engine.create();
+            world = engine.world;
+            world.gravity.y = 0; // 初始关闭重力，开始时再设置
+            
+            // 创建渲染器
+            render = Render.create({
+                canvas: elements.canvas,
+                engine: engine,
+                options: {
+                    width: elements.canvas.width,
+                    height: elements.canvas.height,
+                    wireframes: false,
+                    background: '#f0f4f8'
+                }
+            });
+            Render.run(render);
+            
+            // 创建运行器
+            runner = Runner.create();
+            
+            // 创建地面
+            ground = Bodies.rectangle(
+                elements.canvas.width / 2,
+                elements.canvas.height - 30,
+                elements.canvas.width,
+                20,
+                { 
+                    isStatic: true,
+                    render: { fillStyle: '#4b5563' }
+                }
+            );
+            Composite.add(world, ground);
+            
+            // 创建小球
+            ball = Bodies.circle(
+                elements.canvas.width / 2,
+                50, // 初始Y坐标（将在updateBallPosition中更新）
+                20,
+                {
+                    restitution: 0.6,
+                    frictionAir: 0,
+                    render: { fillStyle: '#3b82f6' }
+                }
+            );
+            Composite.add(world, ball);
+        }
+        
+        // 初始化事件监听器
+        function initEventListeners() {
+            // 参数输入事件
+            elements.initialHeight.addEventListener('input', (e) => {
+                const value = parseFloat(e.target.value);
+                elements.initialHeightValue.textContent = value.toFixed(1);
+                updateBallPosition();
+                // 实时更新初始高度对应的当前高度
+                elements.heightDisplay.textContent = value.toFixed(2) + 'm';
+            });
+            
+            elements.initialVelocity.addEventListener('input', (e) => {
+                const value = parseFloat(e.target.value);
+                elements.initialVelocityValue.textContent = value.toFixed(1);
+            });
+            
+            elements.gravity.addEventListener('input', (e) => {
+                const value = parseFloat(e.target.value);
+                elements.gravityValue.textContent = value.toFixed(1);
+            });
+            
+            elements.airResistance.addEventListener('input', (e) => {
+                const value = parseFloat(e.target.value);
+                elements.airResistanceValue.textContent = value.toFixed(2);
+                ball.frictionAir = value;
+            });
+            
+            // 按钮事件
+            elements.startBtn.addEventListener('click', startSimulation);
+            elements.pauseBtn.addEventListener('click', pauseSimulation);
+            elements.resetBtn.addEventListener('click', resetSimulation);
+            elements.exportBtn.addEventListener('click', exportData);
+        }
+        
+        // 初始化数据图表
+        function initDataChart() {
+            const ctx = document.getElementById('data-chart').getContext('2d');
+            dataChart = new Chart(ctx, {
+                type: 'line',
+                data: {
+                    labels: [],
+                    datasets: [
+                        {
+                            label: '位移 s (m)',
+                            data: [],
+                            borderColor: '#3b82f6',
+                            backgroundColor: 'rgba(59, 130, 246, 0.1)',
+                            tension: 0.3,
+                            fill: true
+                        },
+                        {
+                            label: '当前高度 h (m)',
+                            data: [],
+                            borderColor: '#ef4444',
+                            backgroundColor: 'rgba(239, 68, 68, 0.1)',
+                            tension: 0.3,
+                            fill: true
+                        }
+                    ]
+                },
+                options: {
+                    responsive: true,
+                    scales: {
+                        x: { title: { display: true, text: '时间 (s)' } },
+                        y: { title: { display: true, text: '距离 (m)' } }
+                    }
+                }
+            });
+        }
+        
+        // 更新小球位置（基于初始高度）
+        function updateBallPosition() {
+            const canvasHeight = elements.canvas.height;
+            const maxSimHeight = 30; // 最大模拟高度（与初始高度最大值一致）
+            const scale = (canvasHeight - 80) / maxSimHeight; // 像素/m转换比例
+            
+            // 初始高度 H
+            const initialHeight = parseFloat(elements.initialHeight.value);
+            
+            // 小球初始位置：根据初始高度计算（Y轴向上为正）
+            Body.setPosition(ball, {
+                x: elements.canvas.width / 2,
+                y: 50 + (maxSimHeight - initialHeight) * scale // 50是顶部留白
+            });
+            
+            // 重置速度
+            Body.setVelocity(ball, { x: 0, y: 0 });
+        }
+        
+        // 开始模拟
+        function startSimulation() {
+            if (isRunning) return;
+            
+            isRunning = true;
+            elements.startBtn.disabled = true;
+            elements.pauseBtn.disabled = false;
+            
+            // 设置重力（转换为物理引擎单位）
+            const gravity = parseFloat(elements.gravity.value);
+            world.gravity.y = gravity * 0.001;
+            
+            // 设置初始速度（转换为物理引擎单位）
+            const initialVelocity = parseFloat(elements.initialVelocity.value);
+            const maxSimHeight = 30;
+            const scale = (elements.canvas.height - 80) / maxSimHeight;
+            Body.setVelocity(ball, {
+                x: 0,
+                y: initialVelocity * scale * 50 // 转换为像素/秒
+            });
+            
+            // 启动引擎
+            Runner.run(runner, engine);
+            
+            // 开始记录数据（10ms采样一次）
+            simulationInterval = setInterval(() => {
+                simulationTime += 0.01;
+                recordData();
+            }, 10);
+        }
+        
+        // 暂停模拟
+        function pauseSimulation() {
+            if (!isRunning) return;
+            
+            isRunning = false;
+            elements.startBtn.disabled = false;
+            elements.pauseBtn.disabled = true;
+            
+            Runner.stop(runner);
+            clearInterval(simulationInterval);
+        }
+        
+        // 重置模拟
+        function resetSimulation() {
+            pauseSimulation();
+            
+            // 重置时间和数据
+            simulationTime = 0;
+            experimentData = [];
+            elements.timeDisplay.textContent = '0.00s';
+            
+            // 重置位移和当前高度显示
+            const initialHeight = parseFloat(elements.initialHeight.value);
+            elements.displacementDisplay.textContent = '0.00m';
+            elements.heightDisplay.textContent = initialHeight.toFixed(2) + 'm';
+            
+            // 重置图表和表格
+            dataChart.data.labels = [];
+            dataChart.data.datasets.forEach(ds => ds.data = []);
+            dataChart.update();
+            elements.dataTable.innerHTML = '';
+            
+            // 重置小球状态
+            updateBallPosition();
+            ball.frictionAir = parseFloat(elements.airResistance.value);
+        }
+        
+        // 记录实验数据（核心逻辑）
+        function recordData() {
+            // 获取参数
+            const H = parseFloat(elements.initialHeight.value); // 初始高度
+            const v0 = parseFloat(elements.initialVelocity.value); // 初始速度
+            const g = parseFloat(elements.gravity.value); // 重力加速度
+            
+            // 计算物理量
+            // 1. 位移 s = v0*t + 0.5*g*t²
+            const s = v0 * simulationTime + 0.5 * g * Math.pow(simulationTime, 2);
+            
+            // 2. 当前高度 h = H - s
+            const h = H - s;
+            
+            // 3. 速度 v = v0 + g*t
+            const v = v0 + g * simulationTime;
+            
+            // 每0.1秒记录一次数据
+            if (Math.round(simulationTime * 10) % 1 === 0) {
+                const data = {
+                    time: simulationTime,
+                    displacement: s,
+                    height: h,
+                    velocity: v
+                };
+                
+                experimentData.push(data);
+                
+                // 更新实时显示
+                elements.timeDisplay.textContent = simulationTime.toFixed(2) + 's';
+                elements.displacementDisplay.textContent = s.toFixed(2) + 'm';
+                elements.heightDisplay.textContent = h.toFixed(2) + 'm';
+                
+                // 更新图表
+                dataChart.data.labels.push(simulationTime.toFixed(2));
+                dataChart.data.datasets[0].data.push(s.toFixed(2)); // 位移
+                dataChart.data.datasets[1].data.push(h.toFixed(2)); // 当前高度
+                
+                // 保持图表显示最近50个点
+                if (dataChart.data.labels.length > 50) {
+                    dataChart.data.labels.shift();
+                    dataChart.data.datasets.forEach(ds => ds.data.shift());
+                }
+                dataChart.update();
+                
+                // 更新表格（最新数据在顶部）
+                addToTable(data);
+                if (elements.dataTable.children.length > 15) {
+                    elements.dataTable.removeChild(elements.dataTable.lastChild);
+                }
+                
+                // 落地判断（当前高度 <= 0.1m）
+                if (h <= 0.1) {
+                    pauseSimulation();
+                }
+            }
+        }
+        
+        // 添加数据到表格
+        function addToTable(data) {
+            const row = document.createElement('tr');
+            row.innerHTML = `
+                <td class="px-3 py-2 text-sm">${data.time.toFixed(2)}</td>
+                <td class="px-3 py-2 text-sm">${data.displacement.toFixed(2)}</td>
+                <td class="px-3 py-2 text-sm">${data.height.toFixed(2)}</td>
+                <td class="px-3 py-2 text-sm">${data.velocity.toFixed(2)}</td>
+            `;
+            elements.dataTable.insertBefore(row, elements.dataTable.firstChild);
+        }
+        
+        // 导出数据
+        function exportData() {
+            if (experimentData.length === 0) {
+                alert('请先运行实验获取数据');
+                return;
+            }
+            
+            // 生成CSV
+            let csv = '时间(s),位移s(m),当前高度h(m),速度v(m/s)\n';
+            experimentData.forEach(item => {
+                csv += `${item.time.toFixed(2)},${item.displacement.toFixed(2)},${item.height.toFixed(2)},${item.velocity.toFixed(2)}\n`;
+            });
+            
+            // 下载文件
+            const blob = new Blob([csv], { type: 'text/csv' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = '自由落体实验数据.csv';
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+        }
+    </script>
+</body>
+</html>
